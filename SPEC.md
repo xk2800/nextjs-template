@@ -168,6 +168,7 @@ Migrations are generated with `drizzle-kit generate` and applied per-environment
 - UI components ship as raw `.tsx` (not pre-compiled) so `'use client'` boundaries survive — consumers add the package to `transpilePackages`.
 - No optional peers: everything the shipped code imports is either a dependency of the package (`resend`, `@react-email/components`, `@fingerprintjs/fingerprintjs`, `react-qr-code`) or a required peer shared with the app (`next-themes`, `sonner`, React, Radix, …), so installs and upgrades never need a manual `bun add`.
 - Documented extension points: adding a social provider without forking (`createAuth({ socialProviders })`), disabling built-in providers via env flags, enabling One Tap.
+- Dependency check (`scripts/check-deps.mjs`, export `./check-deps`): run from an app's `postinstall`, it compares the app's installed packages with the lowest versions the installed template release declares (`dependencies`, `peerDependencies`, `devDependencies`; the newest wins) and prints the older ones with `bun add` commands. Only packages the app already lists; warns only, never fails an install, no network.
 
 ### Ops / deployment
 - Dockerfile for containerized deploys (Postgres SSL config, npm-based build).

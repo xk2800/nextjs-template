@@ -63,10 +63,12 @@
     "hooks/use-mobile.ts",
     "types/auth",
     "styles/theme.css",
-    "README.md"
+    "README.md",
+    "scripts/check-deps.mjs"
   ],
   "exports": {
     "./package.json": "./package.json",
+    "./check-deps": "./scripts/check-deps.mjs",
     "./auth": {
       "types": "./dist/auth/index.d.ts",
       "import": "./dist/auth/index.mjs",

@@ -373,6 +373,16 @@ Mount `<OneTap />` once, in the root layout. It does nothing until it's enabled 
 One Tap waits for cookie consent, so mount `<CookieBanner />` too. Without it nobody can consent and the prompt never appears. Setting `NEXT_PUBLIC_COOKIE_BANNER=false` also makes it appear, but only do that if none of your users are in the EU or UK: showing One Tap and fingerprinting without consent breaks GDPR/ePrivacy there. See [Consent mode](/security#consent-mode).
 </Callout>
 
+## Checking your versions after an upgrade
+
+Each release can list the packages your app has on older versions than the release declares, with the `bun add` commands to update them. Apps created with a current `@xk2800/create-nextjs` already run it after installs. In an older app, add this to the `scripts` in your `package.json`:
+
+```json
+"postinstall": "node -e \"import('@xk2800/nextjs-template/check-deps').catch(()=>{})\""
+```
+
+With Bun it then runs after `bun add`, `bun install` and `bun update`. npm doesn't run it after `npm install <package>`. Updating is optional: the check only prints, never changes a version and never fails an install. With a release that doesn't include the check, the script does nothing.
+
 ## Publishing a new version
 
 For maintainers: see `PUBLISHING.md` in the repo.

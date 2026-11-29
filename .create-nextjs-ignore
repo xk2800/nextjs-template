@@ -9,6 +9,10 @@ PUBLISHING.md
 scripts/bump-version.ts
 scripts/bump-version.test.ts
 
+# runs from the installed package (the app's postinstall), so apps need no local copy
+scripts/check-deps.mjs
+scripts/check-deps.test.ts
+
 # the template's own docs site and Storybook
 docs
 .storybook

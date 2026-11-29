@@ -639,3 +639,15 @@ Set `RESEND_MARKETING_SEGMENT_ID` to a segment's ID (from Resend â†’ Audience â†
 2. In the header open **Mobile nav** and pick Dock, Tabs, then Off at phone width: the bottom bar changes each time, and in the sidebar layout Off brings the menu button back.
 3. Reload: the choice stays. `cypress/e2e/mobile-nav-demo.cy.ts` covers this and skips itself when the flag is off.
 
+
+---
+
+## Dependency check on upgrade
+
+`scripts/check-deps.mjs`. Logic is covered by `bun scripts/check-deps.test.ts`.
+
+### In a scaffolded app
+
+1. In an app on a release that ships the check, make sure `package.json` has the `postinstall` line from the docs ("Checking your versions after an upgrade").
+2. Downgrade one listed package, e.g. `bun add next@16.3.0`: the install lists `next` with a `bun add` command.
+3. Run that command: `next` is gone from the list, and nothing prints once everything is current.

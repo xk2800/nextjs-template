@@ -72,6 +72,7 @@
       "title": "Developer experience",
       "tagline": "The template ships itself, too.",
       "items": [
+        "Dependency check on upgrade — after installing a new template version, your app lists the packages it has on older versions than that release, with the command to update them; it never changes anything or fails an install",
         "Published as an installable package — import auth, schema, and admin components directly",
         "Doppler secrets management, or plain .env files — your choice",
         "Docker support out of the box",
