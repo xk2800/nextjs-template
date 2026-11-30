@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.2-beta.11",
+    "date": "2026-11-30",
+    "type": "beta",
+    "title": "docs: update publishing and spec documentation for dependency check improvements feat: enhance dependency check functionality in auth module",
+    "changes": [
+      "docs: update publishing and spec documentation for dependency check improvements feat: enhance dependency check functionality in auth module"
+    ]
+  },
+  {
     "version": "0.7.2-beta.10",
     "date": "2026-11-30",
     "type": "beta",
