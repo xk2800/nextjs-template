@@ -375,13 +375,15 @@ One Tap waits for cookie consent, so mount `<CookieBanner />` too. Without it no
 
 ## Checking your versions after an upgrade
 
-Each release can list the packages your app has on older versions than the release declares, with the `bun add` commands to update them. Apps created with a current `@xk2800/create-nextjs` already run it after installs. In an older app, add this to the `scripts` in your `package.json`:
+There's nothing to set up. When you run `next dev`, an app that imports `@xk2800/nextjs-template/auth` prints the packages it has on older versions than the installed release declares, with the `bun add` commands to update them. It shows once per dev server, the first time the auth module loads. Updating is optional: the check only prints, never changes a version, and does nothing in production.
+
+To also see the list right after `bun add`, `bun install` or `bun update`, add this to the `scripts` in your `package.json` (new `@xk2800/create-nextjs` apps already have it):
 
 ```json
 "postinstall": "node -e \"import('@xk2800/nextjs-template/check-deps').catch(()=>{})\""
 ```
 
-With Bun it then runs after `bun add`, `bun install` and `bun update`. npm doesn't run it after `npm install <package>`. Updating is optional: the check only prints, never changes a version and never fails an install. With a release that doesn't include the check, the script does nothing.
+Bun doesn't let a package run its own install script, so the install-time list needs this line.
 
 ## Publishing a new version
 

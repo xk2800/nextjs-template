@@ -1,4 +1,7 @@
 import "server-only"
+import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createId } from "@paralleldrive/cuid2"
@@ -21,6 +24,21 @@ import { getEffectiveAuthFlags } from "@/lib/db/queries/settings"
 import { getResend, EMAIL_FROM } from "@/lib/email/resend"
 // Email templates are imported lazily where they're sent, so
 // @react-email/components only loads when an email goes out.
+
+// Lists the app's outdated packages in the `next dev` terminal. It lives here because Bun blocks a
+// package's own install scripts and every app imports this module, so a version bump needs no setup.
+function checkDepsOnce() {
+  const flag = globalThis as { __xkDepsChecked?: boolean } // survives HMR and duplicate bundles
+  if (process.env.NODE_ENV !== "development" || flag.__xkDepsChecked) return
+  flag.__xkDepsChecked = true
+  const script = join(/*turbopackIgnore: true*/ process.cwd(), "node_modules/@xk2800/nextjs-template/scripts/check-deps.mjs")
+  if (!existsSync(script)) return // the template repo itself
+  // A child process, so the script isn't bundled and a failure can't reach the app.
+  execFile(process.execPath, [script], (_err, stdout) => {
+    if (stdout?.trim()) console.log(stdout)
+  })
+}
+checkDepsOnce()
 
 type AuthMiddleware = ReturnType<typeof createAuthMiddleware>
 type DatabaseHooks = NonNullable<BetterAuthOptions["databaseHooks"]>

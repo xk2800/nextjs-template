@@ -648,6 +648,7 @@ Set `RESEND_MARKETING_SEGMENT_ID` to a segment's ID (from Resend â†’ Audience â†
 
 ### In a scaffolded app
 
-1. In an app on a release that ships the check, make sure `package.json` has the `postinstall` line from the docs ("Checking your versions after an upgrade").
-2. Downgrade one listed package, e.g. `bun add next@16.3.0`: the install lists `next` with a `bun add` command.
-3. Run that command: `next` is gone from the list, and nothing prints once everything is current.
+1. On a release that ships the check, downgrade one listed package, e.g. `bun add next@16.3.0`.
+2. Run `bun dev` and open a page: the terminal lists `next` with a `bun add` command, once only.
+3. Run that command and restart: `next` is gone from the list, and nothing prints once everything is current.
+4. With the `postinstall` line from the docs, the same list also appears during `bun add`.
