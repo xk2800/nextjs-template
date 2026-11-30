@@ -46,7 +46,8 @@ try {
     }
   }
   if (outdated.length) {
-    const width = Math.max(...outdated.map((o) => o.name.length));
+    const rows = [['package', 'yours', 'template'], ...outdated.map((o) => [o.name, o.installed, o.wanted])];
+    const [nameWidth, yoursWidth] = [0, 1].map((i) => Math.max(...rows.map((r) => r[i].length)));
     const commands = new Map();
     for (const o of outdated) {
       const command = `bun add${o.dev ? ' -d' : ''}${o.prefix ? '' : ' --exact'}`;
@@ -55,7 +56,7 @@ try {
     console.log([
       '',
       `${template.name} ${template.version} uses newer versions than your app:`,
-      ...outdated.map((o) => `  ${o.name.padEnd(width)}  ${o.installed} → ${o.wanted}`),
+      ...rows.map(([name, yours, theirs]) => `  ${name.padEnd(nameWidth)}  ${yours.padEnd(yoursWidth)}  ${theirs}`),
       '',
       'Optional. To update:',
       ...[...commands].map(([command, specs]) => `  ${command} ${specs.join(' ')}`),

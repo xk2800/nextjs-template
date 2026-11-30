@@ -32,7 +32,8 @@ try {
   }
 
   const out = run()
-  assert.match(out, /next +16\.3\.0 → 16\.4\.6/) // newest of peer and dev, not the loose peer floor
+  assert.match(out, /package +yours +template/)
+  assert.match(out, /next +16\.3\.0 +16\.4\.6/) // newest of peer and dev, not the loose peer floor
   assert.match(out, /^ {2}bun add "caret@\^1\.7\.27" "pre@~1\.0\.0"$/m)
   assert.match(out, /^ {2}bun add --exact "next@16\.4\.6"$/m)
   assert.match(out, /^ {2}bun add -d --exact "lint@16\.4\.6"$/m)
