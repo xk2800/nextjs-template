@@ -389,7 +389,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
     "@inquirer/prompts": "^8.8.0",
-    "@storybook/addon-docs": "10.6.8",
+    "@storybook/addon-docs": "10.6.9",
     "@storybook/nextjs-vite": "10.6.8",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/bcrypt": "^6.0.0",
