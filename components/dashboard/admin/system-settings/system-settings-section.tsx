@@ -1,7 +1,8 @@
 import { getSystemSettings, getConfiguredAuthFlags, getControlStatuses, isConsentRequired } from "@xk2800/nextjs-template/settings/queries"
-import SystemSettingsForm from "./system-settings-form"
+import SystemSettingsForm, { type SettingsSection } from "./system-settings-form"
 
-export default async function SystemSettingsSection() {
+/** Admin settings page body. `sections` limits which parts show (default: all). */
+export default async function SystemSettingsSection({ sections }: { sections?: SettingsSection[] } = {}) {
   const settings = await getSystemSettings()
   const configuredFlags = getConfiguredAuthFlags()
 
@@ -11,6 +12,7 @@ export default async function SystemSettingsSection() {
       initialSettings={{ ...settings, consentRequired: isConsentRequired(settings) }}
       configuredFlags={configuredFlags}
       controlStatus={getControlStatuses()}
+      sections={sections}
     />
   )
 }

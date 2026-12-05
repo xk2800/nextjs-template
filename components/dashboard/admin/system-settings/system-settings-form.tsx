@@ -20,9 +20,13 @@ interface ConfiguredAuthFlags {
   oneTap: boolean
 }
 
+export type SettingsSection = 'maintenance' | 'auth' | 'privacy' | 'diagnostics'
+
 interface SystemSettingsFormProps {
   initialSettings: SystemSettings
   configuredFlags: ConfiguredAuthFlags
+  /** Which sections to show. Default: all four. Hide ones your app doesn't use (e.g. consent when it has its own banner wiring). */
+  sections?: SettingsSection[]
   /** Per-control env requirements (see getControlStatuses); a failing one disables its toggle and explains why. */
   controlStatus?: Record<string, ControlStatus>
 }
@@ -38,7 +42,7 @@ type ToggleKey =
   | 'feedbackAttachErrors'
   | 'consentRequired'
 
-const SECTIONS = [
+const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'auth', label: 'Auth & Sessions' },
   { id: 'privacy', label: 'Privacy & Consent' },
@@ -118,7 +122,10 @@ const LABELS: Record<ToggleKey, string> = {
   consentRequired: 'Consent requirement',
 }
 
-export default function SystemSettingsForm({ initialSettings, configuredFlags, controlStatus = {} }: SystemSettingsFormProps) {
+const ALL_SECTIONS: SettingsSection[] = ['maintenance', 'auth', 'privacy', 'diagnostics']
+
+export default function SystemSettingsForm({ initialSettings, configuredFlags, controlStatus = {}, sections = ALL_SECTIONS }: SystemSettingsFormProps) {
+  const show = (id: SettingsSection) => sections.includes(id)
   const router = useRouter()
   const [settings, setSettings] = useState(initialSettings)
   const [rowState, setRowState] = useState<Partial<Record<ToggleKey, 'saving' | 'saved'>>>({})
@@ -179,184 +186,192 @@ export default function SystemSettingsForm({ initialSettings, configuredFlags, c
   return (
     <div className="space-y-6">
       <nav className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-1 rounded-lg border bg-background/90 p-1 backdrop-blur" aria-label="Settings sections">
-        {SECTIONS.map((sec) => (
+        {SECTIONS.filter((sec) => show(sec.id)).map((sec) => (
           <a key={sec.id} href={`#${sec.id}`} className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
             {sec.label}
           </a>
         ))}
       </nav>
 
-      <Card id="maintenance" className="scroll-mt-16">
-        <CardHeader>
-          <CardTitle>Maintenance Mode</CardTitle>
-          <CardDescription>
-            Blocks every page and API route except the paths kept open below, and shows a
-            maintenance page instead — admins keep full access
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SettingRow
-            id="maintenance-toggle"
-            label="Maintenance mode"
-            description="Non-admins are redirected to /maintenance"
-            badge={settings.maintenanceMode ? <Badge variant="destructive">Site locked</Badge> : <Badge variant="outline">Off</Badge>}
-            checked={settings.maintenanceMode}
-            state={rowState.maintenanceMode}
-            onChange={(v) => saveToggle('maintenanceMode', v)}
-          />
-
-          <div className="space-y-2">
-            <Label htmlFor="maintenance-message">Message shown to visitors (optional)</Label>
-            <Textarea
-              id="maintenance-message"
-              value={settings.maintenanceMessage ?? ''}
-              onChange={(e) => setSettings({ ...settings, maintenanceMessage: e.target.value || null })}
-              placeholder="We'll be back shortly."
-              maxLength={2000}
+      {show('maintenance') && (
+        <Card id="maintenance" className="scroll-mt-16">
+          <CardHeader>
+            <CardTitle>Maintenance Mode</CardTitle>
+            <CardDescription>
+              Blocks every page and API route except the paths kept open below, and shows a
+              maintenance page instead — admins keep full access
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <SettingRow
+              id="maintenance-toggle"
+              label="Maintenance mode"
+              description="Non-admins are redirected to /maintenance"
+              badge={settings.maintenanceMode ? <Badge variant="destructive">Site locked</Badge> : <Badge variant="outline">Off</Badge>}
+              checked={settings.maintenanceMode}
+              state={rowState.maintenanceMode}
+              onChange={(v) => saveToggle('maintenanceMode', v)}
             />
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="maintenance-exempt">Paths that stay open during maintenance</Label>
-            <p className="text-sm text-gray-500">
-              One per line. <code>/foo</code> also opens <code>/foo/...</code>; <code>/</code> opens
-              only the home page. Always open regardless: {ALWAYS_OPEN_PATHS.join(', ')}
-            </p>
-            <Textarea
-              id="maintenance-exempt"
-              value={exemptPathsText}
-              onChange={(e) => setExemptPathsText(e.target.value)}
-              rows={6}
-              className="font-mono text-sm"
+            <div className="space-y-2">
+              <Label htmlFor="maintenance-message">Message shown to visitors (optional)</Label>
+              <Textarea
+                id="maintenance-message"
+                value={settings.maintenanceMessage ?? ''}
+                onChange={(e) => setSettings({ ...settings, maintenanceMessage: e.target.value || null })}
+                placeholder="We'll be back shortly."
+                maxLength={2000}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="maintenance-exempt">Paths that stay open during maintenance</Label>
+              <p className="text-sm text-gray-500">
+                One per line. <code>/foo</code> also opens <code>/foo/...</code>; <code>/</code> opens
+                only the home page. Always open regardless: {ALWAYS_OPEN_PATHS.join(', ')}
+              </p>
+              <Textarea
+                id="maintenance-exempt"
+                value={exemptPathsText}
+                onChange={(e) => setExemptPathsText(e.target.value)}
+                rows={6}
+                className="font-mono text-sm"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setExemptPathsText(DEFAULT_MAINTENANCE_EXEMPT_PATHS.join('\n'))}
+              >
+                Reset to public pages
+              </Button>
+              <Button size="sm" onClick={saveMaintenanceText} disabled={isSavingMaintenance}>
+                {isSavingMaintenance ? 'Saving...' : 'Save message & paths'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {show('auth') && (
+        <Card id="auth" className="scroll-mt-16">
+          <CardHeader>
+            <CardTitle>Authentication & Sessions</CardTitle>
+            <CardDescription>
+              Live toggles on top of what&apos;s configured via environment variables —
+              a method disabled here stops working immediately, without a redeploy
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <SettingRow
+              id="google-toggle"
+              label="Google sign-in"
+              description="Show the Google button and accept sign-ins"
+              {...envProps(controlStatus.authEnableGoogle, settings.authEnableGoogle)}
+              checked={settings.authEnableGoogle}
+              state={rowState.authEnableGoogle}
+              onChange={(v) => saveToggle('authEnableGoogle', v)}
             />
-          </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setExemptPathsText(DEFAULT_MAINTENANCE_EXEMPT_PATHS.join('\n'))}
-            >
-              Reset to public pages
-            </Button>
-            <Button size="sm" onClick={saveMaintenanceText} disabled={isSavingMaintenance}>
-              {isSavingMaintenance ? 'Saving...' : 'Save message & paths'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+            <SettingRow
+              id="email-toggle"
+              label="Email & password sign-in"
+              description="Show the email/password form and signup page"
+              {...envProps(controlStatus.authEnableEmailPassword, settings.authEnableEmailPassword)}
+              checked={settings.authEnableEmailPassword}
+              state={rowState.authEnableEmailPassword}
+              onChange={(v) => saveToggle('authEnableEmailPassword', v)}
+            />
 
-      <Card id="auth" className="scroll-mt-16">
-        <CardHeader>
-          <CardTitle>Authentication & Sessions</CardTitle>
-          <CardDescription>
-            Live toggles on top of what&apos;s configured via environment variables —
-            a method disabled here stops working immediately, without a redeploy
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SettingRow
-            id="google-toggle"
-            label="Google sign-in"
-            description="Show the Google button and accept sign-ins"
-            {...envProps(controlStatus.authEnableGoogle, settings.authEnableGoogle)}
-            checked={settings.authEnableGoogle}
-            state={rowState.authEnableGoogle}
-            onChange={(v) => saveToggle('authEnableGoogle', v)}
-          />
+            <SettingRow
+              id="onetap-toggle"
+              label="Google One Tap"
+              description="Show the One Tap prompt on load — a shortcut into Google sign-in, not a separate method; it stops working if Google sign-in above is off"
+              {...envProps(controlStatus.authEnableOneTap, settings.authEnableOneTap)}
+              note={!settings.authEnableGoogle && (
+                <p className="text-sm text-amber-600 dark:text-amber-500">
+                  Requires Google sign-in to be enabled above
+                </p>
+              )}
+              checked={settings.authEnableOneTap}
+              state={rowState.authEnableOneTap}
+              onChange={(v) => saveToggle('authEnableOneTap', v)}
+            />
 
-          <SettingRow
-            id="email-toggle"
-            label="Email & password sign-in"
-            description="Show the email/password form and signup page"
-            {...envProps(controlStatus.authEnableEmailPassword, settings.authEnableEmailPassword)}
-            checked={settings.authEnableEmailPassword}
-            state={rowState.authEnableEmailPassword}
-            onChange={(v) => saveToggle('authEnableEmailPassword', v)}
-          />
+            <SettingRow
+              id="revoke-toggle"
+              label="Session revocation"
+              description="Let users revoke their own sessions from Settings"
+              checked={settings.enableSessionRevocation}
+              state={rowState.enableSessionRevocation}
+              onChange={(v) => saveToggle('enableSessionRevocation', v)}
+            />
 
-          <SettingRow
-            id="onetap-toggle"
-            label="Google One Tap"
-            description="Show the One Tap prompt on load — a shortcut into Google sign-in, not a separate method; it stops working if Google sign-in above is off"
-            {...envProps(controlStatus.authEnableOneTap, settings.authEnableOneTap)}
-            note={!settings.authEnableGoogle && (
-              <p className="text-sm text-amber-600 dark:text-amber-500">
-                Requires Google sign-in to be enabled above
+            {!anySignInMethodLeft && (
+              <p className="text-sm text-destructive">
+                At least one sign-in method must stay enabled, or nobody will be able to sign in.
               </p>
             )}
-            checked={settings.authEnableOneTap}
-            state={rowState.authEnableOneTap}
-            onChange={(v) => saveToggle('authEnableOneTap', v)}
-          />
+          </CardContent>
+        </Card>
+      )}
 
-          <SettingRow
-            id="revoke-toggle"
-            label="Session revocation"
-            description="Let users revoke their own sessions from Settings"
-            checked={settings.enableSessionRevocation}
-            state={rowState.enableSessionRevocation}
-            onChange={(v) => saveToggle('enableSessionRevocation', v)}
-          />
+      {show('privacy') && (
+        <Card id="privacy" className="scroll-mt-16">
+          <CardHeader>
+            <CardTitle>Privacy &amp; Consent</CardTitle>
+            <CardDescription>
+              Whether visitors must opt in before device fingerprinting and Google One Tap run
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <SettingRow
+              id="consent-toggle"
+              label="Require consent (GDPR / ePrivacy)"
+              description="On: cookie banner where visitors allow fingerprinting and One Tap separately, and the device record is erased if fingerprint consent is withdrawn. Off: no banner, everything runs for every visitor."
+              note={!settings.consentRequired && (
+                <p className="text-sm text-amber-600 dark:text-amber-500">
+                  Only turn this off if none of your users are in the EU, the UK or another region with
+                  consent rules. Fingerprinting without consent breaks those laws.
+                </p>
+              )}
+              checked={settings.consentRequired ?? true}
+              state={rowState.consentRequired}
+              onChange={(v) => saveToggle('consentRequired', v)}
+            />
+          </CardContent>
+        </Card>
+      )}
 
-          {!anySignInMethodLeft && (
-            <p className="text-sm text-destructive">
-              At least one sign-in method must stay enabled, or nobody will be able to sign in.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card id="privacy" className="scroll-mt-16">
-        <CardHeader>
-          <CardTitle>Privacy &amp; Consent</CardTitle>
-          <CardDescription>
-            Whether visitors must opt in before device fingerprinting and Google One Tap run
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SettingRow
-            id="consent-toggle"
-            label="Require consent (GDPR / ePrivacy)"
-            description="On: cookie banner where visitors allow fingerprinting and One Tap separately, and the device record is erased if fingerprint consent is withdrawn. Off: no banner, everything runs for every visitor."
-            note={!settings.consentRequired && (
-              <p className="text-sm text-amber-600 dark:text-amber-500">
-                Only turn this off if none of your users are in the EU, the UK or another region with
-                consent rules. Fingerprinting without consent breaks those laws.
-              </p>
+      {show('diagnostics') && (
+        <Card id="diagnostics" className="scroll-mt-16">
+          <CardHeader>
+            <CardTitle>Integrations &amp; Diagnostics</CardTitle>
+            <CardDescription>
+              Feedback reporting (applies when FEEDBACK_DISCORD_WEBHOOK_URL or FEEDBACK_EMAIL is set) and developer test tools
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <SettingRow
+              id="feedback-errors-toggle"
+              label="Attach error details"
+              description="When a user reports a problem from an error, send the error message with their report, even if they edit it out of the text"
+              {...envProps(controlStatus.feedbackAttachErrors, settings.feedbackAttachErrors)}
+              checked={settings.feedbackAttachErrors}
+              state={rowState.feedbackAttachErrors}
+              onChange={(v) => saveToggle('feedbackAttachErrors', v)}
+            />
+            {process.env.NODE_ENV === "development" ? (
+              <FeedbackTestForm />
+            ) : (
+              <p className="text-sm text-muted-foreground">Error-pipeline test tools are available in development builds.</p>
             )}
-            checked={settings.consentRequired ?? true}
-            state={rowState.consentRequired}
-            onChange={(v) => saveToggle('consentRequired', v)}
-          />
-        </CardContent>
-      </Card>
-
-      <Card id="diagnostics" className="scroll-mt-16">
-        <CardHeader>
-          <CardTitle>Integrations &amp; Diagnostics</CardTitle>
-          <CardDescription>
-            Feedback reporting (applies when FEEDBACK_DISCORD_WEBHOOK_URL or FEEDBACK_EMAIL is set) and developer test tools
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SettingRow
-            id="feedback-errors-toggle"
-            label="Attach error details"
-            description="When a user reports a problem from an error, send the error message with their report, even if they edit it out of the text"
-            {...envProps(controlStatus.feedbackAttachErrors, settings.feedbackAttachErrors)}
-            checked={settings.feedbackAttachErrors}
-            state={rowState.feedbackAttachErrors}
-            onChange={(v) => saveToggle('feedbackAttachErrors', v)}
-          />
-          {process.env.NODE_ENV === "development" ? (
-            <FeedbackTestForm />
-          ) : (
-            <p className="text-sm text-muted-foreground">Error-pipeline test tools are available in development builds.</p>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

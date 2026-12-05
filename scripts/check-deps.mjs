@@ -45,7 +45,9 @@ try {
       outdated.push({ name, installed, wanted, dev, prefix });
     }
   }
-  if (outdated.length) {
+  if (process.argv.includes('--json')) {
+    console.log(JSON.stringify(outdated)); // read by `create-nextjs upgrade`
+  } else if (outdated.length) {
     const rows = [['package', 'yours', 'template'], ...outdated.map((o) => [o.name, o.installed, o.wanted])];
     const [nameWidth, yoursWidth] = [0, 1].map((i) => Math.max(...rows.map((r) => r[i].length)));
     const commands = new Map();

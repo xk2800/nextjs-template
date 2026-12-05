@@ -8,8 +8,8 @@ const write = (file: string, data: object) => {
   mkdirSync(join(app, file, ".."), { recursive: true })
   writeFileSync(join(app, file), JSON.stringify(data))
 }
-const run = () => {
-  const r = Bun.spawnSync(["bun", join(app, "node_modules/tpl/scripts/check-deps.mjs")], { cwd: app })
+const run = (...args: string[]) => {
+  const r = Bun.spawnSync(["bun", join(app, "node_modules/tpl/scripts/check-deps.mjs"), ...args], { cwd: app })
   assert.equal(r.exitCode, 0)
   return r.stdout.toString() + r.stderr.toString()
 }
@@ -39,7 +39,10 @@ try {
   assert.match(out, /^ {2}bun add -d --exact "lint@16\.4\.6"$/m)
   assert.doesNotMatch(out, /same|absent|local/) // newer than the template, not in the app, not installed
 
+  assert.deepEqual(JSON.parse(run("--json")).find((o: { name: string }) => o.name === "lint"), { name: "lint", installed: "16.3.0", wanted: "16.4.6", dev: true, prefix: "" })
+
   write("package.json", { dependencies: { same: "^2.0.0" } })
+  assert.equal(run("--json").trim(), "[]")
   assert.equal(run(), "") // nothing outdated: silent
 
   writeFileSync(join(app, "package.json"), "not json")
