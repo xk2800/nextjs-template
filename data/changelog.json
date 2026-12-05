@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.2-beta.12",
+    "date": "2026-12-5",
+    "type": "beta",
+    "title": "feat: enhance SystemSettingsForm to support section visibility and update related components",
+    "changes": [
+      "feat: enhance SystemSettingsForm to support section visibility and update related components"
+    ]
+  },
+  {
     "version": "0.7.2-beta.11",
     "date": "2026-11-30",
     "type": "beta",
