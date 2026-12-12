@@ -157,6 +157,7 @@ Migrations are generated with `drizzle-kit generate` and applied per-environment
 
 ### Environment-driven feature flags (`config/env.ts`, Zod-validated)
 - `AUTH_ENABLE_GOOGLE`, `AUTH_ENABLE_EMAIL_PASSWORD`, `AUTH_ENABLE_ONE_TAP` (+ `NEXT_PUBLIC_AUTH_ENABLE_ONE_TAP` for client-side gating).
+- `AUTH_COOKIE_PREFIX` — session cookie name prefix (default `better-auth`, i.e. `better-auth.session_token`). Set a unique value per app when several share a host, e.g. two apps on `localhost` with different ports: cookies ignore ports, so otherwise each login overwrites the other's session. Read by `createAuth`, `proxy.ts` and the sessions section; changing it signs everyone out once.
 - `ENABLE_SESSION_REVOCATION` — seed value only; live value lives in `system_settings` once seeded, editable from admin UI.
 - `DB_DRIVER` (`pg` | `neon`) and `DATABASE_SSL` — dev typically uses local/Docker Postgres without SSL, production typically uses Neon.
 - `RESEND_API_KEY` for transactional email, and `EMAIL_FROM` for the sender address (must be on a domain verified in Resend).
@@ -197,6 +198,7 @@ Three supported environments, each with its own `.env.<env>` file and matching D
 | `BETTER_AUTH_URL` | Base URL for auth callbacks |
 | `NEXT_PUBLIC_APP_URL` | Client-side base URL |
 | `AUTH_ENABLE_GOOGLE` / `AUTH_ENABLE_EMAIL_PASSWORD` / `AUTH_ENABLE_ONE_TAP` | Auth method toggles |
+| `AUTH_COOKIE_PREFIX` | Session cookie prefix (default `better-auth`); unique per app when apps share a host |
 | `NEXT_PUBLIC_AUTH_ENABLE_ONE_TAP` / `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Client-side One Tap config |
 | `NEXT_PUBLIC_COOKIE_BANNER` | Default for the consent setting (default `true`). `false` = no banner, consent assumed; never with EU/UK users |
 | `ENABLE_SESSION_REVOCATION` | Seed value for the session-revocation setting |

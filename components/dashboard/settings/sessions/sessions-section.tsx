@@ -9,7 +9,7 @@ export default async function SessionsSection({ userId }: { userId: string }) {
     getSystemSettings(),
   ])
   const cookieStore = await cookies()
-  const currentSessionToken = cookieStore.get('better-auth.session_token')?.value || ''
+  const currentSessionToken = cookieStore.get(`${process.env.AUTH_COOKIE_PREFIX || 'better-auth'}.session_token`)?.value || ''
 
   return (
     <SessionsCard

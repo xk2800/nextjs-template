@@ -7,9 +7,10 @@ import { CONSENT_REQUIRED_COOKIE } from '@/lib/security/cookie-names'
 
 function getSessionCookie(request: NextRequest) {
   // Check for both the standard and the __Secure- prefixed cookie
+  const prefix = process.env.AUTH_COOKIE_PREFIX || 'better-auth'
   return (
-    request.cookies.get('better-auth.session_token') ||
-    request.cookies.get('__Secure-better-auth.session_token')
+    request.cookies.get(`${prefix}.session_token`) ||
+    request.cookies.get(`__Secure-${prefix}.session_token`)
   )
 }
 

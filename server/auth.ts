@@ -58,7 +58,7 @@ export type AuthOverrides = {
   /** Extra better-auth plugins, appended after the package's. */
   plugins?: BetterAuthPlugin[]
   /** e.g. crossSubDomainCookies when login and marketing live on different subdomains. */
-  advanced?: Pick<NonNullable<BetterAuthOptions["advanced"]>, "crossSubDomainCookies">
+  advanced?: Pick<NonNullable<BetterAuthOptions["advanced"]>, "crossSubDomainCookies" | "cookiePrefix">
   /** better-auth's rate limiter (off outside production by default). */
   rateLimit?: BetterAuthOptions["rateLimit"]
   twoFactor?: {
@@ -395,6 +395,9 @@ export function createAuth(overrides: AuthOverrides = {}) {
     // Advanced options
     advanced: {
       ...overrides.advanced,
+      // Apps sharing a host (e.g. localhost on different ports) need distinct cookie
+      // names, or each login overwrites the other's session. Unset = "better-auth".
+      cookiePrefix: process.env.AUTH_COOKIE_PREFIX || overrides.advanced?.cookiePrefix,
       database: {
         generateId: () => createId(),
       },
