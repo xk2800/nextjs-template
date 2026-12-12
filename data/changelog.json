@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.8.1-beta.0",
+    "date": "2026-12-12",
+    "type": "beta",
+    "title": "feat: add AUTH_COOKIE_PREFIX for customizable session cookie names",
+    "changes": [
+      "feat: add AUTH_COOKIE_PREFIX for customizable session cookie names"
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-10",
     "type": "feature",
