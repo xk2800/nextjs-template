@@ -1,4 +1,7 @@
 import "server-only"
+import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createId } from "@paralleldrive/cuid2"
@@ -7,18 +10,35 @@ import { db } from "./db"
 import { users, accounts, sessions, verifications, twoFactors, passkeys } from "./db/schema"
 import { config } from "@/config/env"
 import { oneTap, admin as adminPlugin } from "better-auth/plugins";
-import { twoFactorPlugins } from "@/lib/two-factor"
+import { twoFactorPlugins } from "@/lib/auth/two-factor"
 import { passkey } from "@better-auth/passkey";
 import { createAuthMiddleware, getSessionFromCtx, APIError } from "better-auth/api"
-import { logActivity, type ActivityLogger } from "@/lib/activity-logger"
-import { getClientIp, parseUserAgent, lookupGeoLocation, formatDeviceInfo, formatLocation } from "@/lib/request-info"
-import { LOGIN_REFERRER_COOKIE, DEVICE_FINGERPRINT_HEADER } from "@/lib/cookie-names"
-import { isDeviceThrottled, recordDeviceAttempt, clearDeviceThrottle } from "@/lib/auth-throttle"
-import { MAX_IP } from "@/lib/auth-throttle-limits"
-import { getEffectiveAuthFlags } from "@/lib/settings-queries"
-import { getResend, EMAIL_FROM } from "@/lib/resend"
+import { logActivity, type ActivityLogger } from "@/lib/security/activity-logger"
+import { getClientIp, parseUserAgent, lookupGeoLocation, formatDeviceInfo, formatLocation } from "@/lib/utils/request-info"
+import { LOGIN_REFERRER_COOKIE, DEVICE_FINGERPRINT_HEADER } from "@/lib/security/cookie-names"
+import { getBaseUrl } from "@/lib/auth/base-url"
+import { otherActiveAdminExists } from "@/lib/auth/last-admin"
+import { isDeviceThrottled, recordDeviceAttempt } from "@/lib/auth/throttle"
+import { MAX_IP } from "@/lib/auth/throttle-limits"
+import { getEffectiveAuthFlags } from "@/lib/db/queries/settings"
+import { getResend, EMAIL_FROM } from "@/lib/email/resend"
 // Email templates are imported lazily where they're sent, so
 // @react-email/components only loads when an email goes out.
+
+// Lists the app's outdated packages in the `next dev` terminal. It lives here because Bun blocks a
+// package's own install scripts and every app imports this module, so a version bump needs no setup.
+function checkDepsOnce() {
+  const flag = globalThis as { __xkDepsChecked?: boolean } // survives HMR and duplicate bundles
+  if (process.env.NODE_ENV !== "development" || flag.__xkDepsChecked) return
+  flag.__xkDepsChecked = true
+  const script = join(/*turbopackIgnore: true*/ process.cwd(), "node_modules/@xk2800/nextjs-template/scripts/check-deps.mjs")
+  if (!existsSync(script)) return // the template repo itself
+  // A child process, so the script isn't bundled and a failure can't reach the app.
+  execFile(process.execPath, [script], (_err, stdout) => {
+    if (stdout?.trim()) console.log(stdout)
+  })
+}
+checkDepsOnce()
 
 type AuthMiddleware = ReturnType<typeof createAuthMiddleware>
 type DatabaseHooks = NonNullable<BetterAuthOptions["databaseHooks"]>
@@ -38,7 +58,7 @@ export type AuthOverrides = {
   /** Extra better-auth plugins, appended after the package's. */
   plugins?: BetterAuthPlugin[]
   /** e.g. crossSubDomainCookies when login and marketing live on different subdomains. */
-  advanced?: Pick<NonNullable<BetterAuthOptions["advanced"]>, "crossSubDomainCookies">
+  advanced?: Pick<NonNullable<BetterAuthOptions["advanced"]>, "crossSubDomainCookies" | "cookiePrefix">
   /** better-auth's rate limiter (off outside production by default). */
   rateLimit?: BetterAuthOptions["rateLimit"]
   twoFactor?: {
@@ -121,7 +141,7 @@ async function notifyPasskeyChange(
 
     if (!config.RESEND_API_KEY) return
 
-    const { EmailTemplatePasskeyChange } = await import("@/components/email/email-template-passkey-change")
+    const { EmailTemplatePasskeyChange } = await import("@/components/email/security/passkey-changed")
     await (await getResend()).emails.send({
       from: EMAIL_FROM,
       to: [user.email],
@@ -133,7 +153,7 @@ async function notifyPasskeyChange(
         location: formatLocation(lookupGeoLocation(ip)),
         ipAddress: ip || "Unknown",
         when: new Date().toUTCString(),
-        manageUrl: `${process.env.BETTER_AUTH_URL || process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""}/dashboard/settings`,
+        manageUrl: `${getBaseUrl()}/dashboard/settings`,
       }),
     })
   } catch (error) {
@@ -222,6 +242,22 @@ async function packageSessionCreated(log: ActivityLogger, ...[session, context]:
     }
 }
 
+// First admin: ADMIN_EMAIL (set by create-nextjs) bootstraps the first admin only.
+// Called on signup (provider-verified, e.g. Google) and from afterEmailVerification
+// (the user actually clicked the link) — never on generic user updates, so a stale
+// emailVerified flag can't trigger it. No-op once any admin exists, so a demoted
+// account stays demoted and a later owner of the address gets nothing.
+async function promoteFirstAdmin(user: { id: string; email: string; emailVerified?: boolean | null; role?: unknown }) {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  if (!adminEmail || !user.emailVerified || user.email.toLowerCase() !== adminEmail) return
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin")).limit(1)
+  if (existing) return
+  await db.update(users).set({ role: "admin" }).where(eq(users.id, user.id))
+  // better-auth builds the first session (and its cookie cache) from this same object,
+  // so without this the first dashboard load shows "user" until the next sign-in.
+  user.role = "admin"
+}
+
 export function createAuth(overrides: AuthOverrides = {}) {
   const socialProviders: NonNullable<BetterAuthOptions["socialProviders"]> = {
     ...(config.AUTH_ENABLE_GOOGLE ? {
@@ -250,7 +286,7 @@ export function createAuth(overrides: AuthOverrides = {}) {
   // Shared by the `baseURL` field below and the passkey plugin's rpID/origin
   // — WebAuthn credentials are bound to this exact origin, so it must never
   // fall back to better-auth's own "localhost" passkey default in production.
-  const baseURL = process.env.NEXTAUTH_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000"
+  const baseURL = getBaseUrl()
 
   const log = overrides.logActivity ?? logActivity
 
@@ -303,7 +339,7 @@ export function createAuth(overrides: AuthOverrides = {}) {
       // callbackURL) — see app/(auth)/forgot-password and reset-password for
       // the pages this points at.
       async sendResetPassword({ user, url }) {
-        const { EmailTemplateResetPassword } = await import("@/components/email/email-template-reset-password")
+        const { EmailTemplateResetPassword } = await import("@/components/email/auth/reset-password")
         await (await getResend()).emails.send({
           from: EMAIL_FROM,
           to: [user.email],
@@ -320,8 +356,11 @@ export function createAuth(overrides: AuthOverrides = {}) {
     // callback that flips users.emailVerified on click.
     emailVerification: {
       autoSignInAfterVerification: true,
+      async afterEmailVerification(user) {
+        await promoteFirstAdmin(user)
+      },
       async sendVerificationEmail({ user, url }) {
-        const { EmailTemplateVerifyEmail } = await import("@/components/email/email-template-verify-email")
+        const { EmailTemplateVerifyEmail } = await import("@/components/email/auth/verify-email")
         await (await getResend()).emails.send({
           from: EMAIL_FROM,
           to: [user.email],
@@ -356,6 +395,9 @@ export function createAuth(overrides: AuthOverrides = {}) {
     // Advanced options
     advanced: {
       ...overrides.advanced,
+      // Apps sharing a host (e.g. localhost on different ports) need distinct cookie
+      // names, or each login overwrites the other's session. Unset = "better-auth".
+      cookiePrefix: process.env.AUTH_COOKIE_PREFIX || overrides.advanced?.cookiePrefix,
       database: {
         generateId: () => createId(),
       },
@@ -367,6 +409,7 @@ export function createAuth(overrides: AuthOverrides = {}) {
       user: {
         create: {
           async after(user, context) {
+            await promoteFirstAdmin(user)
             await overrides.databaseHooks?.user?.create?.after?.(user, context)
           },
         },
@@ -448,6 +491,19 @@ export function createAuth(overrides: AuthOverrides = {}) {
           return
         }
 
+        // The plugin's other /admin/* endpoints (set-user-password, set-role, ban-user,
+        // remove-user, create-user...) would bypass our audit log and last-admin guard.
+        // Block them over HTTP only (ctx.request is unset for server-side auth.api calls,
+        // e.g. the invite route's createUser).
+        if (
+          ctx.request &&
+          ctx.path?.startsWith("/admin/") &&
+          ctx.path !== "/admin/impersonate-user" &&
+          ctx.path !== "/admin/stop-impersonating"
+        ) {
+          throw new APIError("FORBIDDEN", { message: "Use the dashboard to manage users." })
+        }
+
         // The admin plugin stays registered either way (dropping it changes the
         // inferred session type); with impersonation off, its endpoint is closed here.
         if (ctx.path === "/admin/impersonate-user" && overrides.impersonation === false) {
@@ -463,11 +519,13 @@ export function createAuth(overrides: AuthOverrides = {}) {
           }
           // Deleting the last admin would leave nobody able to reach the admin dashboard.
           if ((current.user as { role?: string }).role === "admin") {
-            const [{ count }] = await db
-              .select({ count: sql<number>`count(*)` })
+            // Same rule as the admin routes: another *active* (unbanned) admin must remain.
+            const [other] = await db
+              .select({ n: sql`1` })
               .from(users)
-              .where(eq(users.role, "admin"))
-            if (Number(count) <= 1) {
+              .where(otherActiveAdminExists([current.user.id]))
+              .limit(1)
+            if (!other) {
               throw new APIError("FORBIDDEN", { message: "You're the only admin. Promote another user to admin first." })
             }
           }
@@ -530,15 +588,12 @@ export function createAuth(overrides: AuthOverrides = {}) {
           return
         }
 
-        // /sign-in/email: count failures; a success clears the counter.
-        // ponytail: a successful sign-in wipes the device's failure budget, so
-        // a credential-stuffing hit resets itself — per-outcome counters if
-        // that ceiling ever bites.
+        // /sign-in/email: count failures. A success does NOT clear the
+        // counter (an attacker with their own account could log in between
+        // guesses to reset it); it expires with the window.
         if (failed) {
           await Promise.all(keys.map((key) => recordDeviceAttempt(key, { ...meta, kind: "signin" })))
           await logFailedLogin(ctx, log)
-        } else {
-          await Promise.all(keys.map((key) => clearDeviceThrottle(key)))
         }
       }),
     },

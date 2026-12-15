@@ -169,6 +169,27 @@
       "when": 1793506439366,
       "tag": "0023_user_banned_by",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794234114178,
+      "tag": "0024_nappy_hellion",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795148054221,
+      "tag": "0025_left_marvel_apes",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795197412334,
+      "tag": "0026_log_session_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,8 @@
 import { Suspense } from "react"
 import { ErrorBoundary } from "@/components/error-boundary"
-import SectionErrorFallback from "@/components/dashboard/sectionErrorFallback"
-import SystemSettingsSection from "@/components/dashboard/admin/systemSettingsSection"
-import SystemSettingsSkeleton from "@/components/dashboard/admin/systemSettingsSkeleton"
+import SectionErrorFallback from "@/components/dashboard/common/section-error-fallback"
+import SystemSettingsSection from "@/components/dashboard/admin/system-settings/system-settings-section"
+import SystemSettingsSkeleton from "@/components/dashboard/admin/system-settings/skeletons/system-settings-skeleton"
 
 export default function AdminSettingsPage() {
   return (
@@ -10,7 +10,7 @@ export default function AdminSettingsPage() {
       <div>
         <h1 className="text-3xl font-bold">System Settings</h1>
         <p className="text-gray-600 dark:text-gray-400 mt-2">
-          Feature flags and maintenance mode — changes take effect immediately
+          Feature flags and runtime configuration — switches save as you flip them and take effect immediately
         </p>
       </div>
 

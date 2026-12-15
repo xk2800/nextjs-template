@@ -1,34 +1,25 @@
-import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/server/auth"
-import { headers } from "next/headers"
-import { hasRole } from "@/lib/auth-helpers"
+import { after, NextRequest, NextResponse } from "next/server"
+import { requireAdminApi } from "@/lib/auth/helpers"
 import { db } from "@/server/db"
 import { users, sessions } from "@/server/db/schema"
-import { eq, inArray } from "drizzle-orm"
-import { logActivity } from "@/lib/activity-logger"
-import { sendBanEmail } from "@/lib/ban-email"
-import { unexpectedErrorMessage } from "@/lib/errors"
+import { and, eq, inArray } from "drizzle-orm"
+import { getClientIp } from "@/lib/utils/request-info"
+import { otherActiveAdminExists } from "@/lib/auth/last-admin"
+import { logActivity } from "@/lib/security/activity-logger"
+import { sendBanEmail } from "@/lib/email/ban-email"
+import { unexpectedErrorMessage } from "@/lib/utils/errors"
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({
-    headers: await headers()
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
-  if (!hasRole(session.user.role, 'admin')) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
+  const session = await requireAdminApi()
+  if (session instanceof NextResponse) return session
 
   try {
     const body = await request.json()
     const { userIds, ban, reason } = body
 
-    if (!Array.isArray(userIds) || userIds.length === 0 || !userIds.every((id) => typeof id === 'string')) {
+    if (!Array.isArray(userIds) || userIds.length === 0 || userIds.length > 100 || !userIds.every((id) => typeof id === 'string')) {
       return NextResponse.json(
-        { error: "userIds must be a non-empty array of strings" },
+        { error: "userIds must be an array of 1-100 strings" },
         { status: 400 }
       )
     }
@@ -61,21 +52,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (ban) {
-      // Prevent banning every remaining admin
-      const allAdmins = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.role, 'admin'))
-
-      const targetAdminCount = targetUsers.filter((u) => u.role === 'admin').length
-      if (targetAdminCount > 0 && targetAdminCount >= allAdmins.length) {
-        return NextResponse.json(
-          { error: "Cannot ban all admin accounts" },
-          { status: 400 }
-        )
-      }
-
-      await db
+      // Banning admins: the "another active admin remains" check is part of
+      // the write (lib/auth/last-admin.ts), so concurrent bans can't both pass.
+      const bansAdmin = targetUsers.some((u) => u.role === 'admin' && !u.banned)
+      const banned = await db
         .update(users)
         .set({
           banned: true,
@@ -83,24 +63,42 @@ export async function POST(request: NextRequest) {
           bannedReason: reason || null,
           bannedBy: session.user.email,
         })
-        .where(inArray(users.id, userIds))
+        .where(and(inArray(users.id, userIds), eq(users.banned, false), bansAdmin ? otherActiveAdminExists(userIds) : undefined))
+        .returning()
 
-      await Promise.all(targetUsers.map((u) => sendBanEmail(u, reason || null)))
+      // Only freshly banned rows below: already-banned users keep their ban
+      // history and aren't re-emailed.
+      if (banned.length === 0 && targetUsers.every((u) => u.banned)) {
+        return NextResponse.json({ success: true, count: 0 })
+      }
+      if (banned.length === 0) {
+        return NextResponse.json(
+          { error: "Cannot ban all admin accounts" },
+          { status: 400 }
+        )
+      }
 
-      // Revoke all sessions for the banned users
-      await db.delete(sessions).where(inArray(sessions.userId, userIds))
+      // Revoke sessions before the slow email fan-out so bans bite at once.
+      await db.delete(sessions).where(inArray(sessions.userId, banned.map((u) => u.id)))
+
+      // After the response, one at a time: Resend's default limit is ~2 req/s (a parallel
+      // burst would mostly fail) and 100 sends would otherwise hold the request ~30s.
+      // sendBanEmail never throws, so the loop can't abort midway.
+      after(async () => {
+        for (const u of banned) await sendBanEmail(u, reason || null)
+      })
 
       await logActivity({
         userId: session.user.id,
         action: 'user_banned',
-        description: `Admin bulk-banned ${targetUsers.length} user(s)`,
-        ipAddress: request.headers.get('x-forwarded-for'),
+        description: `Admin bulk-banned ${banned.length} user(s)`,
+        ipAddress: getClientIp(request.headers),
         userAgent: request.headers.get('user-agent'),
         metadata: {
           bulk: true,
-          count: targetUsers.length,
-          userIds: targetUsers.map((u) => u.id),
-          emails: targetUsers.map((u) => u.email),
+          count: banned.length,
+          userIds: banned.map((u) => u.id),
+          emails: banned.map((u) => u.email),
           reason: reason || null,
         },
       })
@@ -119,7 +117,7 @@ export async function POST(request: NextRequest) {
         userId: session.user.id,
         action: 'user_unbanned',
         description: `Admin bulk-unbanned ${targetUsers.length} user(s)`,
-        ipAddress: request.headers.get('x-forwarded-for'),
+        ipAddress: getClientIp(request.headers),
         userAgent: request.headers.get('user-agent'),
         metadata: {
           bulk: true,

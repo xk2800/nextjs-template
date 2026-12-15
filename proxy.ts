@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { auth } from '@/server/auth'
-import { getSystemSettings, isConsentRequired } from '@/lib/settings-queries'
-import { isMaintenanceExempt } from '@/lib/maintenance'
-import { CONSENT_REQUIRED_COOKIE } from '@/lib/cookie-names'
+import { getSystemSettings, isConsentRequired } from '@/lib/db/queries/settings'
+import { isMaintenanceExempt } from '@/lib/config/maintenance'
+import { CONSENT_REQUIRED_COOKIE } from '@/lib/security/cookie-names'
 
 function getSessionCookie(request: NextRequest) {
   // Check for both the standard and the __Secure- prefixed cookie
+  const prefix = process.env.AUTH_COOKIE_PREFIX || 'better-auth'
   return (
-    request.cookies.get('better-auth.session_token') ||
-    request.cookies.get('__Secure-better-auth.session_token')
+    request.cookies.get(`${prefix}.session_token`) ||
+    request.cookies.get(`__Secure-${prefix}.session_token`)
   )
 }
 
@@ -17,7 +18,8 @@ function getSessionCookie(request: NextRequest) {
 // can keep working and reach /dashboard/admin/settings to turn it off.
 async function canBypassMaintenance(request: NextRequest) {
   if (!getSessionCookie(request)) return false
-  const session = await auth.api.getSession({ headers: request.headers })
+  // Skip the 5-min cookie cache so a demoted/banned admin loses the bypass at once.
+  const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true } })
   return session?.user.role === 'admin' || !!session?.session.impersonatedBy
 }
 
@@ -42,7 +44,7 @@ export async function proxy(request: NextRequest) {
   // Optimistic dashboard gate — full session validation happens in
   // app/dashboard/layout.tsx.
   if (pathname.startsWith('/dashboard') && !getSessionCookie(request)) {
-    const callbackUrl = encodeURIComponent(pathname)
+    const callbackUrl = encodeURIComponent(pathname + request.nextUrl.search)
     return NextResponse.redirect(
       new URL(`/login?callbackUrl=${callbackUrl}`, origin)
     )

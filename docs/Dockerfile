@@ -14,7 +14,7 @@ RUN bun install --frozen-lockfile
 # --- Builder ---
 # Built with Node, not Bun: next build under Bun's runtime has crashed before
 # (see the root Dockerfile).
-FROM node:22-slim AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -25,7 +25,7 @@ COPY . .
 RUN npm run build
 
 # --- Runner ---
-FROM node:22-slim AS runner
+FROM node:26-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

@@ -1,7 +1,7 @@
 import { boolean, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createId } from '@paralleldrive/cuid2'
-import { DEFAULT_MAINTENANCE_EXEMPT_PATHS } from "../../lib/maintenance";
+import { DEFAULT_MAINTENANCE_EXEMPT_PATHS } from "../../lib/config/maintenance";
 
 // 'tester' is a regular user account flagged for testing; apps can use it to
 // keep test accounts apart from real users. It has no admin access.
@@ -66,7 +66,10 @@ export const sessions = pgTable("session", {
   // Set by better-auth's admin plugin while this session is an admin
   // impersonating another user; holds the impersonating admin's user id.
   impersonatedBy: text("impersonatedBy"),
-});
+}, (table) => [
+  // Read by userId on every login (session count), ban/delete and the admin sessions view.
+  index("session_user_idx").on(table.userId),
+]);
 
 export const accounts = pgTable("account", {
   id: text("id").notNull().primaryKey().$defaultFn(() => createId()),
@@ -131,9 +134,10 @@ export const verifications = pgTable("verification", {
 
 export const activityLogs = pgTable("activity_log", {
   id: text("id").notNull().primaryKey().$defaultFn(() => createId()),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
+  // SET NULL, not cascade: deleting an admin must not erase the audit trail of
+  // what they did. actorEmail keeps who it was once the user row is gone.
+  userId: text("userId").references(() => users.id, { onDelete: "set null" }),
+  actorEmail: text("actorEmail"),
   action: ActivityActionEnum('action').notNull(),
   description: text('description').notNull(),
   ipAddress: text('ipAddress'),
@@ -149,7 +153,11 @@ export const activityLogs = pgTable("activity_log", {
   country: text('country'),
   city: text('city'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
-});
+}, (table) => [
+  // Per-user history, and the admin log's newest-first ordering.
+  index("activity_log_user_created_idx").on(table.userId, table.createdAt),
+  index("activity_log_created_idx").on(table.createdAt),
+]);
 
 // One row per (user, device fingerprint) pair. Its only job is to answer
 // "has this account signed in from this device before?" — no matching row ⇒
@@ -270,4 +278,21 @@ export const errorRefs = pgTable("error_refs", {
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 }, (table) => [
   index("error_refs_created_at_idx").on(table.createdAt),
+]);
+
+// One row per browser/device a user turned push notifications on for. Rows are
+// deleted when the push service reports the endpoint gone (404/410), see
+// lib/push.ts, and re-upserted whenever the app opens (components/site/push-notifications-card.tsx).
+export const pushSubscriptions = pgTable("push_subscription", {
+  id: text("id").primaryKey().$defaultFn(() => createId()),
+  userId: text("userId")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+}, (table) => [
+  index("push_subscription_user_idx").on(table.userId),
 ]);

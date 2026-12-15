@@ -1,24 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/server/auth"
-import { headers } from "next/headers"
-import { hasRole } from "@/lib/auth-helpers"
-import { getActivityLogsForExport, type ActivityActionFilter } from "@/lib/activity-queries"
+import { requireAdminApi } from "@/lib/auth/helpers"
+import { getActivityLogsForExport, type ActivityActionFilter } from "@/lib/db/queries/activity"
 import { ActivityActionEnum } from "@/server/db/schema"
-import { toCsv } from "@/lib/csv"
-import { unexpectedErrorMessage } from "@/lib/errors"
+import { toCsv } from "@/lib/utils/csv"
+import { actionsFor } from "@/lib/security/activity-severity"
+import { unexpectedErrorMessage } from "@/lib/utils/errors"
 
 export async function GET(request: NextRequest) {
-  const session = await auth.api.getSession({
-    headers: await headers()
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
-  if (!hasRole(session.user.role, 'admin')) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
+  const session = await requireAdminApi()
+  if (session instanceof NextResponse) return session
 
   try {
     const searchParams = request.nextUrl.searchParams
@@ -31,11 +21,21 @@ export async function GET(request: NextRequest) {
       ? (actionParam as ActivityActionFilter)
       : undefined
 
+    const actions = actionsFor(
+      ActivityActionEnum.enumValues,
+      searchParams.get('category'),
+      searchParams.get('severity'),
+    ) as ActivityActionFilter[] | undefined
+
     const dateFrom = dateFromParam ? new Date(dateFromParam) : undefined
     // Treat dateTo as inclusive of the whole day
     const dateTo = dateToParam ? new Date(`${dateToParam}T23:59:59.999`) : undefined
 
-    const logs = await getActivityLogsForExport({ search, action, dateFrom, dateTo })
+    if ((dateFrom && Number.isNaN(dateFrom.getTime())) || (dateTo && Number.isNaN(dateTo.getTime()))) {
+      return NextResponse.json({ error: "Invalid dateFrom or dateTo" }, { status: 400 })
+    }
+
+    const { rows: logs, truncated, limit } = await getActivityLogsForExport({ search, action, actions, dateFrom, dateTo })
 
     const csv = toCsv(
       ['Action', 'User Name', 'User Email', 'Description', 'IP Address', 'User Agent', 'Time'],
@@ -47,13 +47,14 @@ export async function GET(request: NextRequest) {
         log.ipAddress,
         log.userAgent,
         new Date(log.createdAt).toISOString(),
-      ])
+      ]).concat(truncated ? [[`TRUNCATED: export limited to the newest ${limit} rows`]] : [])
     )
 
     return new NextResponse(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="activity-logs-${new Date().toISOString().slice(0, 10)}.csv"`,
+        ...(truncated && { 'X-Export-Truncated': 'true' }),
       },
     })
   } catch (error) {

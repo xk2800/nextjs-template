@@ -13,6 +13,7 @@ This repo doubles as a **public npm library** published to the **public npm regi
 | Server/lib build    | `tsup.config.ts` + `bun run build:lib`                                   | Compiles 11 server-side entry points (`server/auth.ts`, `server/db/*`, `lib/*-queries.ts`, etc.) to `dist/` as CJS + ESM with `.d.ts` types.                                                                                       |
 | Component shipping  | `package.json` → `"exports": { "./components/*": "./components/*.tsx" }` | React components ship as **raw `.tsx` source**, not compiled JS. The consuming Next.js app transpiles them (see `transpilePackages` below). This keeps `"use client"` directives intact and lets Tailwind scan the real class names. |
 | Publish whitelist   | `package.json` → `"files"`                                               | Only `dist/`, the component folders, 3 `lib/` files, `styles/theme.css`, and the README go into the tarball. The app itself (`app/`, `docs/`, configs, migrations) is never published.                                             |
+| Dependency check    | `scripts/check-deps.mjs`, `"exports": { "./check-deps" }`               | Run by `server/auth.ts` in development and by the app's `postinstall` if it has one; compares its packages with this release's `package.json`. Keep the export name: apps and `create-nextjs` import it by that name.                                                              |
 | Theme tokens        | `styles/theme.css`                                                       | A standalone copy of the shadcn theme variables (`--background`, `--primary`, oklch colors, dark mode) for consumers to import.                                                                                                    |
 | Pre-publish safety  | `"prepublishOnly"` script                                                | Automatically runs typecheck + `tsup` build before every publish, so you can't publish a stale or broken `dist/`.                                                                                                                  |
 | Peer dependencies   | `package.json` → `"peerDependencies"`                                    | React, Next, Radix, clsx, etc. are peers so the consumer's versions are used (no duplicate React). None are optional: package managers never install optional peers, so a new one would break upgrades. Anything the shipped code imports goes in `dependencies` (or here, if the app must share one copy, like `next-themes` and `sonner`) in the same commit.       |
@@ -137,7 +138,7 @@ import { Button } from "@xk2800/nextjs-template/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@xk2800/nextjs-template/components/ui/card";
 
 // Auth UI + client
-import AuthCard from "@xk2800/nextjs-template/components/auth/authCard";
+import AuthCard from "@xk2800/nextjs-template/components/auth/layout/auth-card";
 import { authClient, useSession } from "@xk2800/nextjs-template/auth-client";
 
 // Schema validation
@@ -164,7 +165,7 @@ if (!result.success) {
 }
 ```
 
-> Server modules (`/auth`, `/db`, …) read the same env vars as this template (`DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID/SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`) — set them in the consumer app's `.env` files if you use those imports. For components-only usage, no env vars are needed — except `components/auth/oneTap`, which reads `NEXT_PUBLIC_AUTH_ENABLE_ONE_TAP` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` directly (see README's "Enabling Google One Tap") since it has no server counterpart to source config from.
+> Server modules (`/auth`, `/db`, …) read the same env vars as this template (`DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID/SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`) — set them in the consumer app's `.env` files if you use those imports. For components-only usage, no env vars are needed — except `components/auth/methods/one-tap`, which reads `NEXT_PUBLIC_AUTH_ENABLE_ONE_TAP` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` directly (see README's "Enabling Google One Tap") since it has no server counterpart to source config from.
 
 ### Testing a change locally without publishing
 
@@ -202,3 +203,10 @@ Public npmjs installs need **no auth at all** — no token, no secret, no `.npmr
 | `next build` crashes with `The "id" argument must be of type string` and appears to run a package install mid-build   | Next 16's TypeScript auto-setup can't resolve **TypeScript 7** (the native Go rewrite) and loops trying to reinstall it every build. Pin `typescript@^5` in the consumer app (`bun add -d typescript@^5.9.0`), delete `node_modules` + any stray `yarn.lock`, and reinstall. (Hit and confirmed during verification.)  |
 | Peer deps vanish after a build that printed yarn output (`Done in Xs`, "unmet peer dependency" warnings)               | Next's auto-installer shelled out to globally-installed yarn v1, which prunes peers bun had auto-installed. Fix the root cause above, remove `yarn.lock`/`.yarn-integrity`, and reinstall with bun.                                                                                                                    |
 | Theme colors look right but you can't find `oklch(...)` in the built CSS                                               | Not a bug — Tailwind 4's Lightning CSS transpiles `oklch()` to hex/`lab()` fallbacks. Check for `.dark` rules and `--background:` definitions instead.                                                                                                                                                                  |
+
+## Website-only (demo) code
+
+Things that only make sense on the template's own website (for example the visitor-chosen mobile nav menu behind `NAV_DEMO_CONTROLS`) must not reach new projects. Keep them in `components/demo/`, and in any file that stays in new projects mark every demo line with `@demo` (end of line, or `{x /* @demo */}` in JSX). `create-nextjs` deletes `components/demo/` and `cypress/e2e/mobile-nav-demo.cy.ts`, and drops every `@demo` line from `app/dashboard/layout.tsx`. It fails if that file still mentions `components/demo` afterwards, so the layout must stay valid with those lines removed. A new demo file elsewhere needs a matching rule in the CLI's `src/patch.mjs`.
+
+CLI versions before this rule leave the demo code in place. It stays inert while `NAV_DEMO_CONTROLS` is unset, so nothing breaks, but release the CLI to actually remove it.
+

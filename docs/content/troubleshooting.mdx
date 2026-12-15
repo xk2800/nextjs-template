@@ -28,7 +28,7 @@ Both `AUTH_ENABLE_GOOGLE` and `AUTH_ENABLE_EMAIL_PASSWORD` are `false`, and no p
 `config/env.ts`, `server/db` and the `*-queries` modules are `server-only`. They throw outside Next.js: in drizzle-kit, in `bun scripts/…`, and in client components. In scripts, read `process.env` directly. In client code, call an API route instead.
 
 **I edited a file in `lib/` or `components/` and nothing changed**
-That file is probably a re-export of the package, or the package uses its own bundled copy of it (for example `lib/resend.ts` or `lib/auth-throttle-limits.ts`). See [Your project and the package](/architecture#your-project-and-the-package).
+That file is probably a re-export of the package, or the package uses its own bundled copy of it (for example `lib/email/resend.ts` or `lib/auth/throttle-limits.ts`). See [Your project and the package](/architecture#your-project-and-the-package).
 
 **`column "…" does not exist` / `relation "…" does not exist`**
 Migrations haven't been applied to this database. Run `bun run migrate:dev` (or `:prod`).
@@ -66,14 +66,15 @@ The account is banned. An admin can unban it from `/dashboard/admin/users`.
 **Toggling a sign-in method in System Settings does nothing**
 Its env flag is `false`. The admin toggle can only turn off methods the env has turned on. See [Env vs. System Settings](/configuration#env-vs-system-settings).
 
-**A revoked session still works for a few minutes**
-The session cookie is cached for 5 minutes. This is expected.
+**A revoked session still works for a moment**
+The dashboard and API routes check the database on every request, so a revoked session stops working on its next request. Only display-only reads, such as the header, use the 5-minute cookie cache.
 
 **I'm not an admin / can't reach `/dashboard/admin`**
-Promote yourself in SQL, then sign out and back in:
+Set `ADMIN_EMAIL` before your first sign-in (see [Configuration](/configuration)), or promote yourself in SQL:
 ```sql
 UPDATE "user" SET roles = 'admin' WHERE email = 'you@example.com';
 ```
+Dashboard pages and API routes pick the new role up on the next request.
 
 ## Email
 

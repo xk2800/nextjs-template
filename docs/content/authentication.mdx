@@ -61,14 +61,14 @@ export const auth = createAuth({
 | Refreshed in DB | every 24 h of activity |
 | Cookie cache | 5 minutes |
 
-Sessions live in the `session` table, so they can be listed and revoked. Because of the 5-minute cookie cache, a revoked session can stay valid for up to 5 minutes in places that read the cached cookie.
+Sessions live in the `session` table, so they can be listed and revoked. The 5-minute cookie cache is only used for display-only reads, such as the header and the login pages. The dashboard (`requireAuth()`), the admin APIs and the user-facing APIs (feedback, push, consent, device check, heartbeat, session revoke) read the session from the database on every request, so a revoked session, a ban or a role change takes effect on the next request.
 
 Each new session (sign-in) updates `user.lastLoginAt` and writes a `login` activity row with IP, device and geo data. A client heartbeat keeps `user.lastActiveAt` current.
 
 ## Server-side usage
 
 ```ts
-import { getCurrentSession, requireAuth, requireRole, hasRole } from "@/lib/auth-helpers"
+import { getCurrentSession, requireAuth, requireRole, hasRole } from "@/lib/auth/helpers"
 
 const session = await getCurrentSession()   // session or null
 const session = await requireAuth()         // redirects to /login; signs out banned users
@@ -95,7 +95,7 @@ Always pass user-supplied `callbackUrl` values through `normalizeCallbackUrl()` 
 
 ```tsx
 "use client"
-import { authClient, useSession } from "@/lib/auth-client"
+import { authClient, useSession } from "@/lib/auth/client"
 
 const { data: session, isPending } = useSession()
 
@@ -108,7 +108,7 @@ await authClient.signOut()
 The client has the admin, twoFactor and passkey plugins loaded, plus One Tap when it's enabled. So `authClient.admin.*`, `authClient.twoFactor.*` and `authClient.passkey.*` are available.
 
 <Callout type="info">
-If `signIn.email` returns `{ twoFactorRedirect: true }`, send the user to `/login/2fa`. `components/auth/emailPasswordLogin.tsx` already does this.
+If `signIn.email` returns `{ twoFactorRedirect: true }`, send the user to `/login/2fa`. `components/auth/forms/login-form.tsx` already does this.
 </Callout>
 
 ## Roles

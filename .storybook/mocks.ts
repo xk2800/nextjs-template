@@ -123,7 +123,7 @@ export const mockPasskeys = [
   { id: "pk_2", name: "iPhone", deviceType: "multiDevice", createdAt: ago(60 * 24 * 2) },
 ]
 
-// ---------- session (lib/auth-client + server/auth) ----------
+// ---------- session (lib/auth/client + server/auth) ----------
 
 export type MockSession = { user: typeof mockUser; session: (typeof mockSessions)[number] } | null
 
@@ -167,7 +167,7 @@ export const { signIn, signOut, signUp } = authClient
 
 export const auth = { api: { getSession: async () => currentSession } }
 
-// ---------- lib/request-info (real one is server-only + geoip) ----------
+// ---------- lib/utils/request-info (real one is server-only + geoip) ----------
 
 export const parseUserAgent = (ua: string | null | undefined) =>
   ua?.includes("iPhone")
@@ -198,6 +198,15 @@ export const getUsersFiltered = async ({ limit = 10 } = {}) => ({ users: mockUse
 export const getUserSessions = async () => mockSessions
 export const getSystemSettings = async () => mockSettings
 export const getConfiguredAuthFlags = () => ({ google: true, emailPassword: true, oneTap: false })
+export const getControlStatuses = () => ({
+  authEnableGoogle: { ok: true as const },
+  authEnableEmailPassword: { ok: true as const },
+  authEnableOneTap: {
+    ok: false as const,
+    kind: 'keys' as const,
+    reason: 'Missing environment variable: NEXT_PUBLIC_GOOGLE_CLIENT_ID. Add it and redeploy to unlock this toggle (NEXT_PUBLIC_ values need a rebuild).',
+  },
+})
 export const getAdminDashboardStats = async () => ({ totalUsers: 1284, newSignupsThisWeek: 37, activeSessions: 212, bannedCount: 4 })
 export const getDeviceThrottleActivity = async () => mockThrottleRows
 export const getRecentNewDevices = async () => mockNewDevices
