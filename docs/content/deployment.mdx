@@ -106,7 +106,7 @@ After `bun update @xk2800/nextjs-template`, run `bun run generate` and commit an
 
 ## Docker
 
-If you picked the **Docker** module in `create-nextjs`, your project has a multi-stage `Dockerfile`: Bun installs the dependencies, and the app is built and run on `node:22-alpine` with Next's `output: "standalone"`. It works on any container host (Dokploy, Coolify, Fly, a plain VPS). If you skipped the module, copy `Dockerfile` and `.dockerignore` from the [template repo](https://github.com/xk2800/nextjs-template).
+If you picked the **Docker** module in `create-nextjs`, your project has a multi-stage `Dockerfile`: Bun installs the dependencies, and the app is built and run on `node:26-alpine` with Next's `output: "standalone"`. It works on any container host (Dokploy, Coolify, Fly, a plain VPS). If you skipped the module, copy `Dockerfile` and `.dockerignore` from the [template repo](https://github.com/xk2800/nextjs-template).
 
 ```bash
 docker build \
