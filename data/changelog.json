@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.8.1-beta.2",
+    "date": "2026-12-15",
+    "type": "beta",
+    "title": "chore: upgrade Node.js version to 26 in Dockerfiles and update @types/node dependency",
+    "changes": [
+      "chore: upgrade Node.js version to 26 in Dockerfiles and update @types/node dependency"
+    ]
+  },
+  {
     "version": "0.8.1-beta.1",
     "date": "2026-12-15",
     "type": "beta",
