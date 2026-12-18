@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.8.2",
+    "date": "2026-12-18",
+    "type": "feature",
+    "title": "chore: update bun.lockb and remove minimatch dependency from package.json",
+    "changes": [
+      "chore: update bun.lockb and remove minimatch dependency from package.json"
+    ]
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-18",
     "type": "improvement",
