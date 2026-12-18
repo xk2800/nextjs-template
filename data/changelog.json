@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.8.1",
+    "date": "2026-12-18",
+    "type": "improvement",
+    "title": "chore: update dependencies and bun.lockb file",
+    "changes": [
+      "chore: update dependencies and bun.lockb file",
+      "chore: upgrade Node.js version to 26 in Dockerfiles and update @types/node dependency",
+      "chore: update dependencies and devDependencies in package.json files",
+      "feat: add AUTH_COOKIE_PREFIX for customizable session cookie names"
+    ]
+  },
+  {
     "version": "0.8.1-beta.2",
     "date": "2026-12-15",
     "type": "beta",
